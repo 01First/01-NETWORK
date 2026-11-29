@@ -17,7 +17,6 @@ export const CONSTITUTION = {
   no_protocol_upgrade: true,
   ecdsa_in_consensus: false,
   transferable_native_token: false,
-  foundation_revenue_bps: 2000,
   privacy: 'client-side-encryption-only',
   identity_model: 'immutable-id-rotatable-keys',
 };
