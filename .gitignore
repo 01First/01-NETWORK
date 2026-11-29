@@ -1,0 +1,44 @@
+# dependencies
+node_modules/
+
+# secrets and keys
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
+.cosigner.json
+
+# local chain / vault data
+data/
+chain/data/
+vault-server/data/
+
+# commercial applications and internal material (not open source)
+vault-app/
+vault-server/
+backend/
+contracts/
+app/
+site/
+deployments/
+store/
+poc/
+specs/
+.trae/
+
+# build output and caches
+dist/
+build/
+.expo/
+coverage/
+.venv/
+__pycache__/
+*.pyc
+*.log
+
+# OS
+.DS_Store
