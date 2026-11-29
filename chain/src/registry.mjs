@@ -6,7 +6,7 @@ import { eventBody, signEvent } from './events.mjs';
 export const NODE_ROLES = new Set(['validator', 'storage', 'archive', 'oracle']);
 export const JURISDICTION_PATTERN = /^[A-Z]{2}$/;
 
-// 测试网下限 3 国、单国 ≤1/3；主网上限 5 国、单国 ≤1/4。
+// 测试网下限 3 国、单国 ≤1/3；主网下限 5 国、单国 ≤1/4。
 export const DISTRIBUTION_POLICIES = {
   testnet: { minCountries: 3, maxShare: 1 / 3 },
   mainnet: { minCountries: 5, maxShare: 1 / 4 },
