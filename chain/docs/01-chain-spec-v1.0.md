@@ -1,0 +1,273 @@
+# 01 Chain Protocol Spec v1.0（创世冻结草案）
+
+状态：Genesis Candidate 0，参考实现已跑通，**未上主网**。  
+目标：抗量子、绝对隐私（01 不可读）、永久记录、永久传承。  
+范围：身份、人生事件、继承、加密存储锚定。  
+不包含：多签钱包、链上资产、支付、法币、稳定币。这些属于独立的 01 Vault / 01 Pay 模块，按司法辖区启用。
+
+---
+
+## 1. 设计原则
+
+1. 从创世就是 PQC，不依赖 ECDSA。
+2. 01 节点只存密文，没有主密钥、没有托管、没有后门。
+3. 身份 ID 永久不变，密钥可轮换。
+4. 宪法层冻结：无管理员、无升级权限、无增发。
+5. 链上只放承诺：事件头、哈希、继承状态；原文在链下加密。
+6. 中国版不编译钱包与链上资产模块。
+
+---
+
+## 2. 密码套件
+
+| 用途 | 算法 | 说明 |
+|---|---|---|
+| 账户主签名 | ML-DSA-65（FIPS 204） | 默认，公钥 1952 B，签名 3309 B |
+| 备份/高价值 | SLH-DSA-SHA2-128s（FIPS 205） | 创世注册表预置，公钥 32 B，签名 7856 B |
+| 高安全账户 | ML-DSA-87 | 预置可选，公钥 2592 B，签名 4627 B |
+| 内容密钥封装 | ML-KEM-768（FIPS 203） | 封装每条内容的内容密钥 |
+| 对称加密 | XChaCha20-Poly1305 | 内容与本地密钥 |
+| 哈希 | SHA3-256 | 事件、区块、地址、承诺 |
+| 编码 | DAG-CBOR | 确定性编码，签名与哈希的唯一格式 |
+
+不进入 01 链共识：ECDSA、Ed25519、RSA。  
+过渡期混合签名只用于链下 01 ID 与旧钱包绑定。
+
+---
+
+## 3. 地址与 ID
+
+- 01 ID：`01id1...`，由 `SHA3-256("01:id:v1" || alg || public_key || salt)` 经 bech32m 编码。
+- ID 只在注册时由初始签名公钥和盐生成，**密钥轮换后 ID 不变**。
+- 验证者地址：`01val1...`，由验证者公钥生成。
+- 事件与区块签名都带域分离：`01:event:v1`、`01:block:v1`、`01:inherit-claim-approval:v1`。
+
+---
+
+## 4. 创世结构
+
+```json
+{
+  "chain_id": "01-genesis-0",
+  "protocol_version": "1.0.0",
+  "created_at": 1790000000,
+  "algorithm_registry": [
+    {"id": 1, "name": "ML-DSA-65"},
+    {"id": 2, "name": "SLH-DSA-SHA2-128s"},
+    {"id": 3, "name": "ML-DSA-87"}
+  ],
+  "validators": [{"alg": 1, "public_key": "...", "address": "01val1..."}],
+  "params": {
+    "block_time_seconds": 3,
+    "max_block_bytes": 1048576,
+    "max_event_bytes": 65536,
+    "default_inactivity_seconds": 31536000,
+    "default_grace_seconds": 7776000,
+    "legacy_claim_deadline_height": 10512000
+  },
+  "constitution": {
+    "no_admin_keys": true,
+    "no_protocol_upgrade": true,
+    "ecdsa_in_consensus": false,
+    "transferable_native_token": false,
+    "foundation_revenue_bps": 2000,
+    "privacy": "client-side-encryption-only",
+    "identity_model": "immutable-id-rotatable-keys",
+    "whitepaper_version": "v1.0",
+    "whitepaper_sha256": "白皮书定稿后的 SHA-256",
+    "whitepaper_uri": "https://01.run/whitepaper/01-genesis-whitepaper-v1.0.pdf",
+    "paper_sha256": "论文定稿后的 SHA-256",
+    "paper_uri": "https://01.run/paper/01-paper-v1.0.pdf",
+    "code_commit": "冻结代码的 commit hash"
+  },
+  "hash": "SHA3-256(DAG-CBOR(创世体))"
+}
+```
+
+创世哈希写死在节点中。任何人可 fork，但改不了原链。
+
+**文档承诺**：主网创世块必须包含白皮书与论文的 SHA-256。这两份文档必须在创世仪式前定稿并冻结，哈希进入创世体后不可修改。
+
+**顺序约束**：白皮书不能包含创世哈希（创世哈希依赖白皮书哈希，会形成自指）。正确顺序是：白皮书定稿 → 计算 SHA-256 → 写入创世 → 生成创世哈希 → 另行发布“创世记录”页公布 genesis hash 与文档哈希。
+
+**创世后锚定**：审计报告哈希放区块 #2，“创世记录”页哈希放区块 #3；区块 #1 即创世本身。
+
+**时间约束**：区块时间必须单调不减；实时共识阶段验证者拒绝比本地时钟超前 300 秒以上的提案。历史重放只执行单调性校验，保证不同机器结果一致。
+
+---
+
+## 5. 事件格式
+
+```json
+{
+  "type": "event.record",
+  "identity": "01id1...",
+  "actor": "01id1...",
+  "seq": 1,
+  "timestamp": 1010,
+  "payload": {},
+  "signature": "..."
+}
+```
+
+签名消息：`DAG-CBOR({domain:"01:event:v1", chain_id, type, identity, actor, seq, timestamp, payload})`。
+
+事件类型：
+
+| 类型 | 签名者 | 作用 |
+|---|---|---|
+| `identity.register` | 新身份 | 注册 ID、签名公钥、KEM 公钥、盐 |
+| `event.record` | 身份本人 | 记录加密事件，更新活跃时间 |
+| `heartbeat` | 身份本人 | 重置失联计时；可取消待继承 |
+| `inheritance.configure` | 身份本人 | 设置继承人、门限、失联期、宽限期 |
+| `inheritance.claim` | 任一继承人 | 提交死亡证明哈希与 k 份继承人批准 |
+| `inheritance.cancel` | 身份本人 | 取消待继承，恢复活跃 |
+| `memorial.enter` | 任一身份 | 宽限期结束后进入纪念模式 |
+| `key.rotate` | 身份本人（旧钥） | 轮换签名与 KEM 密钥，ID 不变 |
+
+扩展事件（已实现，属于“只增不改”的扩展层）：
+
+| 类型 | 签名者 | 作用 |
+|---|---|---|
+| `record.publish` / `record.visibility` | 身份本人 | 记录公开/不公开/私密状态 |
+| `namespace.create` / `namespace.anchor` | 身份本人 | 个人/创作者/机构/项目分区与 Merkle 锚定 |
+| `stream.anchor` | 身份本人 | 高速通道收据批次锚定 |
+| `will.publish` | 身份本人 | 遗嘱存证 |
+| `announcement.publish` | 身份本人 | 机构公告 |
+| `work.publish` | 身份本人 | 作品存证 |
+| `ip.claim` | 身份本人 | 知识产权存证 |
+| `contract.sign` / `contract.fulfill` / `contract.accept` | 合同各方 | 合同签署、履约与验收 |
+| `social.friend` / `social.block` / `social.group` / `social.follow` | 身份本人 | 好友、屏蔽、群组、关注 |
+| `node.register` / `node.revoke` | 创世验证者（2/3+ 批准） | 基础设施节点注册与吊销 |
+
+序号：注册为 0，本人事件严格递增；继承申请与纪念事件忽略序号。
+
+---
+
+## 6. 状态机
+
+身份状态：`active → claim_pending → memorial`，`claim_pending` 可被本人心跳取消回 `active`。
+
+- `event.record` 仅 `active`。
+- `heartbeat` 在 `active` 或 `claim_pending` 有效。
+- `inheritance.claim` 要求：已配置继承、超过失联期、至少 k 个不同继承人的有效批准。
+- `memorial.enter` 要求：`claim_pending` 且宽限期已过。
+- `key.rotate` 仅 `active`，旧钥签名，更新后旧钥立即失效，ID 与事件历史不变。
+- `memorial` 后任何本人事件都被拒绝。
+
+---
+
+## 7. 继承协议
+
+1. 注册时或之后配置：继承人列表、k-of-n 门限、失联期、宽限期。
+2. 用户主密钥用 Shamir 在 GF(256) 上分片，n 片；每片用继承人的 ML-KEM 公钥封装，存链下或链上密文；链上只存分片承诺。
+3. 任何本人事件都刷新心跳。
+4. 超过失联期后，继承人可发起 `inheritance.claim`，附死亡证明哈希与至少 k 个继承人签名批准。
+5. 链上只验证“k 个不同继承人批准”，不接触分片明文。
+6. 宽限期内本人一次心跳即可取消。
+7. 宽限期结束进入 `memorial`，继承人用 k 份分片在链下重建主密钥，解密内容。
+8. 身份不可继承，记忆可以继承。
+
+死亡证明：v1 存哈希；v2 接政府/公证 oracle 与零知识证明。  
+01 不持有分片、不托管密钥、不参与解密。
+
+---
+
+## 8. 永久存储
+
+- 内容在设备上加密，得到密文；密文哈希上链。
+- 事件 payload 带 `content_hash` 与 `manifest`：大小、nonce、KEM 封装的内容密钥、存储指针。
+- 密文存 Arweave（endowment）+ 01 节点 + 至少 3 个地理区域，纠删码。
+- 定期 proof-of-retrievability，证明数据可读。
+- 链上永远不存明文、不存明文索引。
+
+---
+
+## 9. 经济模型
+
+- 01 链**没有可转让原生代币**，创世宪法固定 `transferable_native_token=false`。
+- 01 Credit 是应用层预付记账单位，不可转让，只用于存储费与服务费。
+- 验证者与存储节点由基金会 endowment 和手续费支付。
+- 公司营收的 20% 进基金会本金；本金只花收益，2-of-3 托管，年度审计。
+
+---
+
+## 10. 治理与不可变性
+
+- 无管理员私钥、无代理合约、无紧急暂停、无协议升级入口。
+- 宪法层冻结：密码套件、事件校验、继承状态机、创世参数、算法注册表。
+- 扩展层只增不改，但必须显式注册：新事件类型需在节点升级中登记模板后才可上链；未注册类型整块拒绝，避免不同版本对同一事件做出不同解释而产生状态分叉。
+- 客户端、UI、搜索、AI、存储后端可独立迭代，不需要改协议。
+- 共识 bug 只能硬分叉或开新链；这是不可变性的代价。
+
+---
+
+## 11. 算法迁移与日落
+
+- 创世注册 ML-DSA-65（主）、SLH-DSA-SHA2-128s（备）、ML-DSA-87（高安全）。
+- 新算法不能后加；换算法只能用已注册算法做密钥轮换。
+- 旧 ECDSA 地址只能在主网后 12 个月 / 高度 10512000 之前做一次性认领，之后永久关闭。
+- 若 ML-DSA 被破：新账户切 SLH-DSA；老账户用 `key.rotate` 迁移。
+- 若两种都被破：开新链，旧链记录仍在。
+
+---
+
+## 12. 威胁模型
+
+01 能防：
+- 服务器被黑：节点只有密文，没有主密钥。
+- 未来量子攻击：签名与 KEM 都是 PQC。
+- 单点作恶：无管理员、无后门、继承需 k 个继承人批准。
+- 数据篡改：事件与区块签名、哈希链。
+
+01 不能防：
+- 用户设备被控、钥匙被窃。
+- 用户丢钥匙且未配置继承。
+- 元数据侧信道（时间、大小）；v1 只做最小化与填充，不做混网。
+- 原链 BTC/ETH 的量子风险；01 不托管这些资产。
+
+---
+
+## 13. 参考实现
+
+位置：`chain/`
+
+- `src/crypto.mjs`：ML-DSA-65/87、SLH-DSA、ML-KEM-768、XChaCha20、bech32m、DAG-CBOR。
+- `src/shamir.mjs`：GF(256) 分片。
+- `src/events.mjs`：事件与区块签名。
+- `src/schemas.mjs`：事件模板、字段校验与分区定义。
+- `src/merkle.mjs`：分区锚定与收据批次用的 Merkle 树。
+- `src/state.mjs`：注册、记录、心跳、继承、纪念、轮换、社交、合同、分区、节点状态机。
+- `src/chain.mjs`：创世、出块、验证；执行体积与时间戳单调约束。
+- `src/consensus.mjs`：轮次制两阶段 BFT 投票。
+- `src/network.mjs`：TCP 验证者组网与视图切换。
+- `src/checkpoint.mjs`：2/3+ 验证者签名检查点与归档校验。
+- `src/registry.mjs`：节点角色、司法辖区分布与集中度策略。
+- `src/death-oracle.mjs`：多司法辖区死亡证明见证与证明校验。
+- `src/erasure.mjs`：纠删码分片与恢复。
+- `src/por.mjs`：可检索性证明。
+- `src/storage.mjs`：mTLS 存储节点、三副本、修复与轮换。
+- `src/blobstore.mjs`：密文内容寻址存储。
+- `src/cli.mjs`：创世、仪式与端到端演示。
+- `test/`：49 项测试，覆盖链、共识、分区、存储、PoR、TLS、注册表与安全上限。
+
+运行：
+
+```bash
+cd chain
+npm test
+npm run demo
+```
+
+---
+
+## 14. 尚未实现（主网前必须完成）
+
+1. BFT 共识已实现并通过单机 4 验证者测试，但尚未跨机器、跨地区长期运行。
+2. Arweave / 多节点存储与可检索性证明。
+3. 死亡证明 oracle 模块（多司法辖区独立见证 + 证据承诺）已实现；政府/公证机构接入与零知识证明未实现。
+4. 移动端 PQC 钱包与密钥分片 UI。
+5. 双实现交叉验证、两轮独立审计、形式化验证。
+6. 6 个月以上公开测试网。
+7. 基金会、endowment、法律架构与 20% 拨款条款。
+8. 中国版合规部署与钱包模块物理隔离。

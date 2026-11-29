@@ -1,0 +1,32 @@
+{
+  "name": "01-chain",
+  "version": "1.0.0",
+  "description": "01 Chain Genesis Candidate 0 reference implementation",
+  "main": "src/cli.mjs",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node src/cli.mjs demo",
+    "init": "node src/cli.mjs init",
+    "net": "node src/cli.mjs net-demo",
+    "storage": "node src/cli.mjs storage-demo",
+    "storage:node": "node src/cli.mjs storage-node",
+    "ceremony:init": "node src/cli.mjs ceremony-init",
+    "ceremony:collect": "node src/cli.mjs ceremony-collect",
+    "ceremony:verify": "node src/cli.mjs ceremony-verify"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@ipld/dag-cbor": "^11.0.0",
+    "@noble/ciphers": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "@noble/post-quantum": "^0.7.1",
+    "@scure/base": "^2.4.0"
+  }
+}
