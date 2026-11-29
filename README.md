@@ -2,8 +2,9 @@
 
 Post-quantum, permanent-storage chain for inheritance, credentials and digital legacy.
 
-> **Testnet only.** Tokens have no value. The chain may be reset at any time.
-> Do not store real assets, real identity documents or production secrets on this testnet.
+> **Mainnet is live.** `01-mainnet-1` was created on 2026-11-29 with five validators
+> in five countries and quorum 4. There is no native token and no gas. The code has
+> not yet been independently audited — read the security notes below before relying on it.
 
 ## Scope
 
@@ -34,15 +35,18 @@ cd chain
 node src/cli.mjs --help
 ```
 
-## Testnet
+## Mainnet
 
-- Chain ID: `01-vault-devnet`
+- Chain ID: `01-mainnet-1`
+- Genesis hash: `09d089c5b52a4c76c27675915d1414ad6d16d9a8f8c3f7207edf4e5adcfac4dc`
+- Genesis record and block 1: `chain/genesis/01-mainnet-1/`
 - Consensus and genesis rules: `chain/docs/01-chain-spec-v1.0.md`
 - Whitepaper: `chain/docs/01-genesis-whitepaper-v1.0.zh.md`
 
 ## Security
 
-- This code has not yet completed an independent external audit. Do not use it for mainnet funds.
+- This code has not yet completed an independent external audit.
+- The chain carries no native token and no gas market, so there are no funds to custody on it.
 - Report vulnerabilities privately to the maintainers; do not open a public exploit issue.
 
 ## License
