@@ -62,7 +62,7 @@
 3. 身份 ID 永久不变，密钥可轮换。
 4. 宪法层冻结：无管理员、无升级权限、无增发。
 5. 链上只放承诺：事件头、哈希、继承状态；原文在链下加密。
-6. 中国版不编译链上资产与加密支付模块；法币收款由应用层持牌支付渠道完成。
+6. 中国版不编译链上资产与加密支付模块；开放后法币收款由应用层持牌支付渠道完成。
 
 ---
 
@@ -93,7 +93,7 @@
 | 编码 | DAG-CBOR | 确定性编码，签名与哈希的唯一格式 |
 | 地址 | bech32m | `01id1…`、`01val1…`、`01node1…` |
 
-不进入 01 链共识：ECDSA、Ed25519、RSA。过渡期混合签名只用于链下 01 ID 与旧地址绑定。
+不进入 01 链共识：ECDSA、Ed25519、RSA。链下旧地址绑定与混合签名属于规划中的迁移工具，参考实现尚未包含。
 
 参考实现不自行发明密码学，全部原语来自 NIST 标准与公开审计库（`@noble/post-quantum`、`@noble/ciphers`、`@noble/hashes`、`@ipld/dag-cbor`、`@scure/base`）。
 
@@ -101,7 +101,7 @@
 
 ## 6. 身份与地址
 
-- 01 ID：`01id1…`，由 `SHA3-256("01:id:v1" || alg || public_key || salt)` 经 bech32m 编码。
+- 01 ID：`01id1…`，由 `SHA3-256(DAG-CBOR({domain:"01:id:v1", alg, publicKey, salt}))` 经 bech32m 编码。
 - 验证者地址：`01val1…`，由算法 ID 与公钥派生，创世时写入验证者集合。
 - 存储节点地址：`01node1…`，与存储节点身份绑定。
 - 身份不可转让、不可继承；密钥可轮换，轮换后 ID 与历史不变，旧钥立即失效。
@@ -110,13 +110,16 @@
 
 ## 7. 事件与状态机
 
-链上最小单位是事件。事件用用户私钥签名，包含类型、时间、载荷哈希与可选的内容承诺。参考实现已定义以下事件类型：
+链上最小单位是事件。事件用用户私钥签名，包含类型、时间、载荷哈希与可选的内容承诺。参考实现已定义 26 类事件（完整列表见链规范 §5）。核心事件与扩展事件如下：
 
 ```
-namespace.create   namespace.anchor   stream.anchor     will.publish
-announcement.publish   work.publish    ip.claim          contract.sign
-contract.fulfill   contract.accept     social.friend     social.block
-social.group       social.follow
+identity.register   event.record   heartbeat
+inheritance.configure   inheritance.claim   inheritance.cancel   memorial.enter   key.rotate
+record.publish   record.visibility   namespace.create   namespace.anchor   stream.anchor
+will.publish   announcement.publish   work.publish   ip.claim
+contract.sign   contract.fulfill   contract.accept
+social.friend   social.block   social.group   social.follow
+node.register   node.revoke
 ```
 
 身份状态机包含 `active`、`claim_pending`、`memorial` 三个状态：
@@ -139,9 +142,11 @@ social.group       social.follow
 | 目标出块间隔 | 3 秒 |
 | 单块最大字节 | 1,048,576（1 MiB） |
 | 单事件最大字节 | 65,536（64 KiB） |
-| 默认失联期 | 300 秒（演示值，主网待定） |
-| 默认宽限期 | 60 秒（演示值，主网待定） |
-| 旧地址认领截止高度 | 10,512,000 |
+| 默认失联期 | 31,536,000 秒（365 天） |
+| 默认宽限期 | 7,776,000 秒（90 天） |
+| 旧地址认领截止高度 | 10,512,000（参数预留，认领功能未实现） |
+
+CLI 端到端演示使用 300 秒 / 60 秒，仅为测试值，不是协议默认值。
 
 主网的失联期、宽限期、费用参数必须在创世仪式前定稿，创世后不可修改。
 
@@ -160,7 +165,7 @@ social.group       social.follow
 7. 所有提案与投票消息使用 ML-DSA 签名，并做域分离（`01:proposal:v1`、`01:vote:v1`），防止跨域重放。
 8. 验证者集合在创世后固定；新增或替换验证者需要硬分叉。
 
-**故障容忍**：`n = 3f + 1`，4 台容忍 1 台故障，5 台容忍 1 台并留有余量。主网建议 5 台跨 5 个国家。
+**故障容忍**：`n = 3f + 1`，4 台容忍 1 台故障；5 台同样容忍 1 台，冗余更高，法定人数为 4。主网建议 5 台跨 5 个国家。
 
 **已验证**：单机多进程 4 验证者网络中，3/4 存活仍持续出块；被隔离的验证者在网络恢复后能追赶上最新高度（自动化测试）。**未验证**：跨机器、跨地区、长时间运行的稳定性。
 
@@ -216,7 +221,7 @@ hello   status   tx   proposal   prevote   precommit   commit   sync-request   s
 
 - 01 链**没有可转让原生代币**，创世宪法固定 `transferable_native_token = false`。
 - 01 Credit 是应用层预付记账单位，不可转让，只用于存储费与服务费。
-- 验证者与存储节点由基金会 endowment 和手续费支付。
+- 验证者与存储节点由基金会 endowment 和存储费/服务费支付；链本身没有 gas 费。
 - 公司营收的 20% 进基金会本金；本金只花收益，年度审计。
 - 不进行代币销售、不设 gas 市场、不做质押生息。
 
@@ -226,7 +231,7 @@ hello   status   tx   proposal   prevote   precommit   commit   sync-request   s
 
 - 无管理员私钥、无代理合约、无紧急暂停、无协议升级入口。
 - 宪法层冻结：密码套件、事件校验、继承状态机、创世参数、算法注册表。
-- 扩展层只增不改：新事件类型通过预留命名空间，老节点接受但不解释。
+- 扩展层只增不改，但必须显式注册：新事件类型需在节点升级中登记模板后才可上链；未注册类型整块拒绝，避免不同版本对同一事件做出不同解释而产生状态分叉。
 - 客户端、UI、搜索、AI、存储后端可独立迭代，不需要改协议。
 - 共识 bug 只能硬分叉或开新链；这是不可变性的代价，必须在创世前接受。
 
@@ -236,7 +241,7 @@ hello   status   tx   proposal   prevote   precommit   commit   sync-request   s
 
 - 创世注册 ML-DSA-65（主）、SLH-DSA-SHA2-128s（备）、ML-DSA-87（高安全）。
 - 新算法不能后加；换算法只能用已注册算法做密钥轮换。
-- 旧 ECDSA 地址只能在主网后 12 个月 / 高度 10,512,000 之前做一次性认领，之后永久关闭。
+- 旧 ECDSA 地址认领参数已预留（主网后 12 个月 / 高度 10,512,000），但认领功能尚未实现；主网前必须实现或删除该参数。
 - 若 ML-DSA 被破：新账户切 SLH-DSA；老账户用 `key.rotate` 迁移。
 - 若两种都被破：开新链，旧链记录仍在。
 - 密钥分片、恢复与未来的门限签名属于客户端密钥管理，不属于链上协议；只要最终签名可由已注册公钥验证，可随 App 升级，无需修改创世或硬分叉。
@@ -257,7 +262,7 @@ hello   status   tx   proposal   prevote   precommit   commit   sync-request   s
 
 - 用户设备被控、钥匙被窃。
 - 用户丢钥匙且未配置继承。
-- 元数据侧信道（时间、大小）；v1 只做最小化与填充，不做混网。
+- 元数据侧信道（时间、大小）；v1 只做最小化，不做填充与混网。
 - 原链 BTC/ETH 的量子风险；01 不托管这些资产。
 - 多司法辖区的强制披露与封锁；只能按第 17 节流程处理。
 
@@ -267,13 +272,13 @@ hello   status   tx   proposal   prevote   precommit   commit   sync-request   s
 
 01 承诺的是**证明永久**，不是**内容永久且不可删除**。这两件事必须分开写清楚。
 
-- 链上只放承诺：优先使用带用户密钥的 HMAC 或加盐哈希，运营方无法单独反查内容。
+- 链上只放承诺：当前使用 SHA3-256 内容哈希；HMAC 与加盐哈希属于后续增强，尚未实现。
 - 证明与内容分离：永久保存的是存在证明；密文存放于可删除的存储，不承诺唯一不可删副本。
 - 违法内容（CSAM、恐怖主义、制裁相关）按“删除内容 + 保留证明 + 配合执法”处理；“无法解密”不是免责。
 - 治理流程：举报入口、哈希黑名单、访问阻断、执法请求流程、透明度报告。
 - 个人信息删除权：如哈希可被运营方关联到具体个人，该哈希按个人信息处理；能删的删，不能删的说明法律依据。
 - 去中心化副本：如密文同时存在于 IPFS/Arweave，下架自有服务器不等于别处删除，必须在白皮书中明确告知。
-- 中国大陆：暂不开放注册、下载、法币收款或链上功能；中国版不编译链上资产与加密支付模块，法币收款由应用层持牌支付渠道完成。
+- 中国大陆：当前暂不开放注册、下载、法币收款与链上功能；未来开放时，中国版不编译链上资产与加密支付模块，法币收款由应用层持牌支付渠道完成。
 
 ---
 
