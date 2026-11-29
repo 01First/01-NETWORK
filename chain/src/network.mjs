@@ -41,6 +41,7 @@ export class ValidatorNode {
     listenPort = 0,
     roundTimeoutMs = 2000,
     logger = () => {},
+    onCommit = () => {},
   }) {
     this.genesis = genesis;
     this.chainId = genesis.chain_id;
@@ -50,6 +51,7 @@ export class ValidatorNode {
     this.port = null;
     this.roundTimeoutMs = roundTimeoutMs;
     this.logger = logger;
+    this.onCommit = onCommit;
 
     this.validators = genesis.validators.map((v) => ({
       alg: v.alg,
@@ -112,6 +114,16 @@ export class ValidatorNode {
     for (const peer of peers) this._dial(peer);
   }
 
+  // 从本地持久化区块恢复状态（不触发 onCommit，避免重复落盘）。
+  loadBlocks(blocks) {
+    for (const block of blocks) {
+      this.state = applyBlock(this.genesis, this.state, block);
+      this.blocks.push(block);
+      for (const event of block.events) this.seenEvents.add(eventId(event));
+    }
+    return this;
+  }
+
   stop() {
     this.stopped = true;
     if (this.roundTimer) {
@@ -138,6 +150,22 @@ export class ValidatorNode {
     this.logger(`node ${this.validator.address.slice(0, 12)} mempool +1 (${this.mempool.size})`);
     this._maybeStartRound();
     return id;
+  }
+
+  // 批量入池后只启动一轮，保证同一批事件进入同一个区块。
+  submitBatch(events) {
+    if (!Array.isArray(events) || events.length === 0) throw new Error('events required');
+    const ids = [];
+    for (const event of events) {
+      const id = eventId(event);
+      ids.push(id);
+      if (this.seenEvents.has(id) || this.mempool.has(id)) continue;
+      this.mempool.set(id, event);
+      this._broadcast({ t: 'tx', event });
+    }
+    this.logger(`node ${this.validator.address.slice(0, 12)} mempool +${ids.length} (${this.mempool.size})`);
+    this._maybeStartRound();
+    return ids;
   }
 
   _dial(peer) {
@@ -475,6 +503,7 @@ export class ValidatorNode {
     }
     this._goIdle();
     this.round = 0;
+    this.onCommit(block);
   }
 
   _goIdle() {

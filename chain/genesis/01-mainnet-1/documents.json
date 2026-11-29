@@ -1,0 +1,11 @@
+{
+  "whitepaper": {
+    "path": "chain/docs/01-genesis-whitepaper-v1.0.zh.md",
+    "sha256": "031f8d4683511720bd75f79e8735b60c99e960042749596d867d0c5d437ada20"
+  },
+  "paper": {
+    "path": "chain/docs/01-chain-spec-v1.0.md",
+    "sha256": "9e167ef5a21de18188e6b753c13b21d665f91ae89e50447fd39329b44c70e2f5"
+  },
+  "note": "Both hashes are embedded in the genesis constitution and covered by the genesis hash."
+}
