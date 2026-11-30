@@ -171,22 +171,25 @@ export class ValidatorNode {
   _dial(peer) {
     if (this.stopped) return;
     const socket = net.connect({ host: peer.host, port: peer.port });
-    let connected = false;
-    const retry = () => {
-      if (this.stopped || connected) return;
+    socket.setKeepAlive(true, 30_000);
+    let scheduled = false;
+    const redial = () => {
+      if (this.stopped || scheduled) return;
+      scheduled = true;
       const timer = setTimeout(() => {
         this.dialTimers.delete(timer);
         this._dial(peer);
-      }, 250);
+      }, 1_000);
       timer.unref?.();
       this.dialTimers.add(timer);
     };
-    socket.on('error', retry);
+    socket.on('error', redial);
     socket.once('connect', () => {
-      connected = true;
-      socket.removeListener('error', retry);
+      socket.removeListener('error', redial);
+      socket.on('error', () => {});
       this._attach(socket);
     });
+    socket.on('close', redial);
   }
 
   _attach(socket) {
@@ -197,6 +200,7 @@ export class ValidatorNode {
     socket._buffer = Buffer.alloc(0);
     socket._peer = null;
     socket.setNoDelay(true);
+    socket.setKeepAlive(true, 30_000);
     this.sockets.add(socket);
     socket.on('data', (chunk) => this._onData(socket, chunk));
     socket.on('error', () => {});
@@ -391,7 +395,10 @@ export class ValidatorNode {
   _handleProposal(message) {
     if (this.step !== 'propose') return;
     const height = this.state.height + 1;
-    if (message.height !== height || message.round !== this.round) return;
+    if (message.height !== height) return;
+    // 跟随更高轮次：节点重启或网络抖动会让各节点轮次错开，若不跟随，投票永远凑不齐 quorum。
+    if (message.round > this.round) this._startRound(message.round);
+    if (message.round !== this.round) return;
     const proposer = proposerFor(this.validators, height, this.round);
     if (message.proposer !== proposer.address) return;
     const validator = this.byAddress.get(message.proposer);
@@ -432,7 +439,10 @@ export class ValidatorNode {
 
   _handleVote(vote) {
     const height = this.state.height + 1;
-    if (vote.height !== height || vote.round !== this.round) return;
+    if (vote.height !== height) return;
+    // 与提案同理：收到更高轮次的选票时先对齐轮次，避免各节点轮次分叉后互相忽略。
+    if (vote.round > this.round) this._startRound(vote.round);
+    if (vote.round !== this.round) return;
     const validator = this.byAddress.get(vote.voter);
     if (!validator || !verifyVote(this.chainId, vote, validator)) return;
 
