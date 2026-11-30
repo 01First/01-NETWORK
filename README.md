@@ -41,7 +41,16 @@ node src/cli.mjs --help
 - Genesis hash: `09d089c5b52a4c76c27675915d1414ad6d16d9a8f8c3f7207edf4e5adcfac4dc`
 - Genesis record and block 1: `chain/genesis/01-mainnet-1/`
 - Consensus and genesis rules: `chain/docs/01-chain-spec-v1.0.md`
-- Whitepaper: `chain/docs/01-genesis-whitepaper-v1.0.zh.md`
+- Whitepaper: [10.5281/zenodo.24671169](https://doi.org/10.5281/zenodo.24671169) (`chain/docs/01-genesis-whitepaper-v1.0.zh.md`)
+
+## Papers
+
+Published on Zenodo under CC BY 4.0:
+
+- **01 Genesis Whitepaper v1.0** — *A Post-Quantum Identity and Permanent Record Network*. DOI: [10.5281/zenodo.24671169](https://doi.org/10.5281/zenodo.24671169)
+- **01 Chain Protocol Specification v1.1** — DOI: [10.5281/zenodo.24672077](https://doi.org/10.5281/zenodo.24672077)
+
+Papers, PDF hashes and verification details: https://www.01.run/paper/
 
 ## Security
 
